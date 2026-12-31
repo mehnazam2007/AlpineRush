@@ -1,0 +1,6 @@
+{
+  "name": "AlpineRush",
+  "description": "A fast-paced Swiss Alps endless runner game rendered on HTML5 Canvas in a single self-contained file.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

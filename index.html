@@ -1,0 +1,3234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AlpineRush</title>
+  <meta name="description" content="A fast-paced Swiss Alps endless runner game rendered on HTML5 Canvas in a single self-contained file." />
+  <meta property="og:title" content="AlpineRush" />
+  <meta property="og:description" content="A fast-paced Swiss Alps endless runner game rendered on HTML5 Canvas in a single self-contained file." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    :root {
+      --snow: #F8FAFC;
+      --snow-dim: #E2E8F0;
+      --ink: #0F172A;
+      --ink-muted: #475569;
+      --crimson: #DC2626;
+      --crimson-hover: #B91C1C;
+      --pine: #15803D;
+      --wood: #92400E;
+      --gold: #FBBF24;
+      --gold-deep: #D97706;
+      --ice: #0EA5E9;
+      --ice-light: #38BDF8;
+      --font-sans: ui-rounded, 'Avenir Next', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #87CEEB;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      user-select: none;
+      -webkit-user-select: none;
+      overscroll-behavior: none;
+    }
+
+    #game-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Overlay Containers — never block playfield clicks */
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top-right controls shared across states */
+    .hud-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* Score cluster (unboxed, clean Swiss typography, tabular-nums) */
+    .score-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), color 400ms linear;
+      color: #0F172A;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+
+    .score-cluster.hud-light {
+      color: #F8FAFC;
+      text-shadow: 0 2px 8px rgba(15, 23, 42, 0.45);
+    }
+
+    .score-cluster.is-hidden {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+
+    .score-main {
+      font-size: clamp(28px, 4.2vw, 40px);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+
+    .score-sep {
+      opacity: 0.5;
+    }
+
+    .multiplier-tag {
+      color: #B45309;
+      font-weight: 800;
+      opacity: 1;
+    }
+
+    .hud-light .multiplier-tag {
+      color: #FDE047;
+    }
+
+    /* Active power-up timers — slim minimal bars in top center, only visible when active */
+    .boost-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      pointer-events: none;
+    }
+
+    .boost-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #0F172A;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+
+    .boost-bar.hud-light {
+      color: #F8FAFC;
+      text-shadow: 0 1px 4px rgba(15, 23, 42, 0.5);
+    }
+
+    .boost-bar.is-active {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .boost-track {
+      width: 108px;
+      height: 5px;
+      background: rgba(15, 23, 42, 0.18);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .hud-light .boost-track {
+      background: rgba(248, 250, 252, 0.25);
+    }
+
+    .boost-fill {
+      height: 100%;
+      width: 100%;
+      transform-origin: left center;
+      border-radius: 999px;
+    }
+
+    .boost-fill.gold {
+      background: linear-gradient(90deg, #F59E0B, #FDE047);
+    }
+
+    .boost-fill.ice {
+      background: linear-gradient(90deg, #0284C7, #7DD3FC);
+    }
+
+    /* Action icon buttons (top-right, >=44px touch targets) */
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      background: rgba(248, 250, 252, 0.86);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      transition: transform 140ms var(--ease-out), background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+
+    .icon-btn:hover {
+      background: #FFFFFF;
+      border-color: rgba(15, 23, 42, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn:focus-visible,
+    .btn-primary:focus-visible,
+    .btn-secondary:focus-visible {
+      outline: 3px solid var(--crimson);
+      outline-offset: 2px;
+    }
+
+    .icon-btn.is-hidden {
+      display: none;
+    }
+
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+
+    /* Start Screen — floats gracefully in upper sky over live animated Alps */
+    .start-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: clamp(54px, 11vh, 118px) 24px 24px;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+      z-index: 15;
+    }
+
+    .start-screen.is-hidden {
+      opacity: 0;
+      transform: translateY(-14px);
+      pointer-events: none;
+    }
+
+    .title-lockup {
+      width: min(440px, 86vw);
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 6px 18px rgba(15, 23, 42, 0.14));
+    }
+
+    .tagline {
+      margin: 10px 0 26px;
+      font-size: clamp(16px, 2.2vw, 20px);
+      font-weight: 600;
+      color: #0F172A;
+      letter-spacing: -0.01em;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+      transition: color 400ms linear;
+    }
+
+    .start-screen.hud-light .tagline,
+    .start-screen.hud-light .control-hint {
+      color: #F8FAFC;
+      text-shadow: 0 2px 8px rgba(15, 23, 42, 0.5);
+    }
+
+    .start-screen.hud-light .start-best {
+      color: #FDE047;
+      text-shadow: 0 2px 8px rgba(15, 23, 42, 0.5);
+    }
+
+    .start-screen.hud-light #lockup-alpine {
+      fill: #F8FAFC;
+    }
+
+    .start-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      pointer-events: auto;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      background: var(--crimson);
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      padding: 14px 40px;
+      min-height: 48px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 10px 24px rgba(185, 28, 28, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 140ms var(--ease-out), background 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+    }
+
+    .btn-primary:hover {
+      background: var(--crimson-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 12px 26px rgba(185, 28, 28, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .btn-secondary {
+      appearance: none;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 12px 24px;
+      min-height: 44px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 140ms var(--ease-out), background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+
+    .btn-secondary:hover {
+      background: #F1F5F9;
+      border-color: rgba(15, 23, 42, 0.28);
+    }
+
+    .btn-secondary:active {
+      transform: scale(0.98);
+    }
+
+    .control-hint {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0F172A;
+      opacity: 0.78;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+      white-space: nowrap;
+    }
+
+    .start-best {
+      font-size: 13px;
+      font-weight: 700;
+      color: #92400E;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+      min-height: 18px;
+    }
+
+    /* Compact modal cards for Pause & Game Over */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.34);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease-out);
+      z-index: 30;
+    }
+
+    .modal-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: min(380px, 100%);
+      background: rgba(248, 250, 252, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 16px;
+      padding: 28px 28px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+      transform: translateY(10px) scale(0.98);
+      transition: transform 180ms var(--ease-out);
+    }
+
+    .modal-backdrop.is-open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    .modal-sub {
+      margin: 6px 0 0;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+
+    .new-best-note {
+      margin: 10px 0 0;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--gold-deep);
+      min-height: 18px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 20px 0 18px;
+      padding: 14px 0;
+      border-top: 1px solid rgba(15, 23, 42, 0.08);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+
+    .stat-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .loot-line {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      margin: 0 0 22px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 18px;
+    }
+
+    .modal-actions .btn-primary {
+      flex: 1;
+      padding: 13px 20px;
+    }
+
+    .modal-actions .btn-secondary {
+      flex: 1;
+      padding: 12px 18px;
+    }
+
+    .modal-hint {
+      margin: 14px 0 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748B;
+    }
+
+    /* Subtle slow-mo border vignette on outer viewport */
+    #slowmo-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: inset 0 0 90px rgba(14, 165, 233, 0.42), inset 0 0 26px rgba(186, 230, 253, 0.35);
+      transition: opacity 260ms var(--ease-out);
+      z-index: 5;
+    }
+
+    #slowmo-vignette.is-active {
+      opacity: 1;
+    }
+
+    /* Brief gold edge warmth during 2x chocolate burst */
+    #boost-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: inset 0 0 80px rgba(251, 191, 36, 0.32);
+      transition: opacity 240ms var(--ease-out);
+      z-index: 5;
+    }
+
+    #boost-vignette.is-active {
+      opacity: 1;
+    }
+
+    @media (max-width: 520px) {
+      .control-hint {
+        font-size: 12px;
+        white-space: normal;
+        max-width: 300px;
+        line-height: 1.4;
+      }
+      .boost-track {
+        width: 78px;
+      }
+      .hud-bar {
+        padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+      }
+      .modal-card {
+        padding: 24px 20px 20px;
+      }
+      .start-screen {
+        padding-top: clamp(68px, 14vh, 110px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="AlpineRush endless runner game canvas"></canvas>
+
+    <div id="slowmo-vignette" aria-hidden="true"></div>
+    <div id="boost-vignette" aria-hidden="true"></div>
+
+    <!-- Top Perimeter HUD -->
+    <div class="hud-bar">
+      <div id="score-cluster" class="score-cluster is-hidden" aria-live="polite">
+        <div id="hud-score" class="score-main">0</div>
+        <div class="score-meta">
+          <span id="hud-dist">0 m</span>
+          <span class="score-sep" aria-hidden="true">·</span>
+          <span id="hud-best">Best 0</span>
+          <span id="hud-mult-sep" class="score-sep" aria-hidden="true" style="display:none;">·</span>
+          <span id="hud-mult" class="multiplier-tag" style="display:none;">2× Score</span>
+        </div>
+      </div>
+
+      <div class="boost-stack">
+        <div id="bar-gold" class="boost-bar">
+          <span>2×</span>
+          <div class="boost-track"><div id="fill-gold" class="boost-fill gold"></div></div>
+        </div>
+        <div id="bar-ice" class="boost-bar">
+          <span>Slow-Mo</span>
+          <div class="boost-track"><div id="fill-ice" class="boost-fill ice"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-pause" class="icon-btn is-hidden" type="button" aria-label="Pause game (P)" title="Pause (P)">
+          <svg id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="8" y1="5" x2="8" y2="19" />
+            <line x1="16" y1="5" x2="16" y2="19" />
+          </svg>
+          <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+            <polygon points="7,5 19,12 7,19" />
+          </svg>
+        </button>
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle audio (M)" title="Toggle Audio (M)">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Start Screen Overlay (floats calmly over open alpine sky) -->
+    <div id="start-screen" class="start-screen">
+      <svg class="title-lockup" viewBox="0 0 460 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AlpineRush">
+        <!-- Minimalist Swiss Peak Emblem -->
+        <g transform="translate(230, 30)">
+          <polygon points="0,-24 30,20 -30,20" fill="#DC2626" />
+          <polygon points="0,-24 12,-6 4,-2 0,-7 -5,-1 -11,-8" fill="#F8FAFC" />
+          <!-- Subtle crisp Swiss cross centered inside base of emblem -->
+          <rect x="-2.4" y="3" width="4.8" height="12" rx="0.8" fill="#F8FAFC" />
+          <rect x="-6" y="6.6" width="12" height="4.8" rx="0.8" fill="#F8FAFC" />
+        </g>
+        <!-- Bold geometric display wordmark -->
+        <text
+          id="lockup-alpine"
+          x="230"
+          y="96"
+          text-anchor="middle"
+          font-family="ui-rounded, 'Avenir Next', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
+          font-size="56"
+          font-weight="900"
+          letter-spacing="-2"
+          fill="#0F172A"
+        >Alpine<tspan fill="#DC2626">Rush</tspan></text>
+      </svg>
+
+      <p class="tagline">Welcome to the Alps!</p>
+
+      <div class="start-actions">
+        <button id="btn-start" class="btn-primary" type="button">Play</button>
+        <div id="start-best" class="start-best"></div>
+        <div class="control-hint">Space / Tap Jump (×2 Double Jump) · P Pause · M Audio</div>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pause-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="modal-card">
+        <h2 id="pause-title" class="modal-title">Paused</h2>
+        <p class="modal-sub">Catch your breath above the glacier.</p>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn-primary" type="button">Resume</button>
+          <button id="btn-pause-restart" class="btn-secondary" type="button">Restart</button>
+        </div>
+        <p class="modal-hint">Press P or Esc to resume</p>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameover-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+      <div class="modal-card">
+        <h2 id="gameover-title" class="modal-title">Run Complete</h2>
+        <p id="gameover-reason" class="modal-sub">Caught the edge of a boulder.</p>
+        <div id="gameover-best-note" class="new-best-note"></div>
+
+        <div class="stats-grid">
+          <div class="stat-cell">
+            <span id="go-score" class="stat-value">0</span>
+            <span class="stat-label">Score</span>
+          </div>
+          <div class="stat-cell">
+            <span id="go-dist" class="stat-value">0 m</span>
+            <span class="stat-label">Distance</span>
+          </div>
+          <div class="stat-cell">
+            <span id="go-best" class="stat-value">0</span>
+            <span class="stat-label">Best</span>
+          </div>
+        </div>
+
+        <p id="go-loot" class="loot-line">0 Chocolate · 0 Edelweiss · 0 Watches</p>
+
+        <div class="modal-actions">
+          <button id="btn-restart" class="btn-primary" type="button">Play Again</button>
+        </div>
+        <p class="modal-hint">Press Space to restart</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================================
+         1. CONSTANTS & STORAGE
+         ========================================================================= */
+      const STORAGE_HIGH_SCORE = 'alpinerush_highscore_v1';
+      const STORAGE_MUTE = 'alpinerush_muted_v1';
+
+      const WORLD_H = 540;
+      const GROUND_Y = 434;
+      const PLAYER_X_RATIO = 0.21; // Keeps wide forward sightline on all aspect ratios
+
+      const GRAVITY = 2160;
+      const JUMP_VEL = -720;
+      const DOUBLE_JUMP_VEL = -665;
+      const JUMP_CUT_MULT = 0.56;
+      const COYOTE_TIME = 0.11;
+      const JUMP_BUFFER_TIME = 0.125;
+
+      const BASE_SPEED = 355;
+      const MAX_SPEED = 770;
+      const BOOST_SPEED_BONUS = 92;
+      const SLOW_MO_FACTOR = 0.56;
+
+      const CHOCO_DURATION = 6.0;
+      const SLOW_MO_DURATION = 5.0;
+
+      const safeGet = (k, fallback) => {
+        try {
+          const v = localStorage.getItem(k);
+          return v === null ? fallback : v;
+        } catch {
+          return fallback;
+        }
+      };
+      const safeSet = (k, v) => {
+        try { localStorage.setItem(k, String(v)); } catch {}
+      };
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+      function lerpColor(c1, c2, t) {
+        const k = clamp(t, 0, 1);
+        const r = Math.round(lerp(c1[0], c2[0], k));
+        const g = Math.round(lerp(c1[1], c2[1], k));
+        const b = Math.round(lerp(c1[2], c2[2], k));
+        return `rgb(${r},${g},${b})`;
+      }
+
+      /* Time-of-day alpine palette keyframes:
+         0.0 = Crisp Daylight, 0.38 = Bright Alpine Noon, 0.68 = Golden Sunset,
+         0.86 = Warm Alpenglow Dusk, 1.0 = loops back to Crisp Daylight */
+      const SKY_FRAMES = [
+        { t: 0.00, top: [82, 168, 224], mid: [135, 206, 235], horizon: [232, 244, 252], sun: [255, 250, 225], glow: [253, 230, 138], farMtn: [132, 173, 206], farShadow: [88, 128, 166], midMtn: [104, 146, 178], midShadow: [67, 102, 134], hillFar: [34, 118, 86], hillNear: [24, 96, 68], pine: [21, 128, 61], pineDark: [15, 76, 48], snowTint: [248, 250, 252], snowShade: [203, 224, 242], lightHud: 0, glowWin: 0 },
+        { t: 0.34, top: [72, 152, 218], mid: [148, 208, 235], horizon: [253, 241, 200], sun: [255, 248, 200], glow: [251, 191, 36], farMtn: [140, 166, 196], farShadow: [90, 116, 152], midMtn: [110, 136, 166], midShadow: [70, 94, 126], hillFar: [32, 114, 82], hillNear: [24, 92, 66], pine: [26, 118, 64], pineDark: [16, 70, 44], snowTint: [255, 252, 245], snowShade: [210, 222, 238], lightHud: 0, glowWin: 0.15 },
+        { t: 0.62, top: [122, 122, 182], mid: [232, 166, 152], horizon: [253, 230, 138], sun: [255, 232, 150], glow: [251, 146, 60], farMtn: [176, 142, 166], farShadow: [96, 86, 126], midMtn: [128, 108, 142], midShadow: [76, 66, 102], hillFar: [32, 92, 74], hillNear: [22, 74, 58], pine: [24, 94, 62], pineDark: [14, 56, 40], snowTint: [254, 240, 222], snowShade: [198, 180, 206], lightHud: 0.55, glowWin: 0.85 },
+        { t: 0.82, top: [48, 66, 118], mid: [134, 102, 144], horizon: [248, 184, 132], sun: [253, 210, 138], glow: [244, 114, 120], farMtn: [128, 106, 146], farShadow: [60, 62, 100], midMtn: [88, 82, 118], midShadow: [44, 46, 78], hillFar: [22, 68, 60], hillNear: [16, 54, 48], pine: [18, 72, 54], pineDark: [11, 44, 34], snowTint: [242, 224, 228], snowShade: [140, 146, 184], lightHud: 1, glowWin: 1 },
+        { t: 1.00, top: [82, 168, 224], mid: [135, 206, 235], horizon: [232, 244, 252], sun: [255, 250, 225], glow: [253, 230, 138], farMtn: [132, 173, 206], farShadow: [88, 128, 166], midMtn: [104, 146, 178], midShadow: [67, 102, 134], hillFar: [34, 118, 86], hillNear: [24, 96, 68], pine: [21, 128, 61], pineDark: [15, 76, 48], snowTint: [248, 250, 252], snowShade: [203, 224, 242], lightHud: 0, glowWin: 0 },
+      ];
+
+      function sampleSky(cycleT) {
+        const u = ((cycleT % 1) + 1) % 1;
+        let a = SKY_FRAMES[0], b = SKY_FRAMES[1];
+        for (let i = 0; i < SKY_FRAMES.length - 1; i++) {
+          if (u >= SKY_FRAMES[i].t && u <= SKY_FRAMES[i + 1].t) {
+            a = SKY_FRAMES[i];
+            b = SKY_FRAMES[i + 1];
+            break;
+          }
+        }
+        const f = (u - a.t) / Math.max(0.0001, b.t - a.t);
+        const smooth = f * f * (3 - 2 * f);
+        return {
+          u,
+          top: lerpColor(a.top, b.top, smooth),
+          mid: lerpColor(a.mid, b.mid, smooth),
+          horizon: lerpColor(a.horizon, b.horizon, smooth),
+          sun: lerpColor(a.sun, b.sun, smooth),
+          glow: lerpColor(a.glow, b.glow, smooth),
+          farMtn: lerpColor(a.farMtn, b.farMtn, smooth),
+          farShadow: lerpColor(a.farShadow, b.farShadow, smooth),
+          midMtn: lerpColor(a.midMtn, b.midMtn, smooth),
+          midShadow: lerpColor(a.midShadow, b.midShadow, smooth),
+          hillFar: lerpColor(a.hillFar, b.hillFar, smooth),
+          hillNear: lerpColor(a.hillNear, b.hillNear, smooth),
+          pine: lerpColor(a.pine, b.pine, smooth),
+          pineDark: lerpColor(a.pineDark, b.pineDark, smooth),
+          snowTint: lerpColor(a.snowTint, b.snowTint, smooth),
+          snowShade: lerpColor(a.snowShade, b.snowShade, smooth),
+          lightHud: lerp(a.lightHud, b.lightHud, smooth),
+          glowWin: lerp(a.glowWin, b.glowWin, smooth),
+        };
+      }
+
+      /* =========================================================================
+         2. PROCEDURAL WEB AUDIO ENGINE
+         ========================================================================= */
+      class AlpineAudio {
+        constructor() {
+          this.ctx = null;
+          this.master = null;
+          this.windGain = null;
+          this.windFilter = null;
+          this.noiseBuf = null;
+          this.muted = safeGet(STORAGE_MUTE, '0') === '1';
+          this.ready = false;
+        }
+
+        unlock() {
+          if (this.ready) {
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            return;
+          }
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          try {
+            this.ctx = new AC();
+            this.master = this.ctx.createGain();
+            this.master.gain.value = this.muted ? 0 : 0.42;
+            this.master.connect(this.ctx.destination);
+
+            // Reusable white noise buffer
+            const len = this.ctx.sampleRate * 2;
+            this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = this.noiseBuf.getChannelData(0);
+            let b0 = 0, b1 = 0, b2 = 0;
+            for (let i = 0; i < len; i++) {
+              const white = Math.random() * 2 - 1;
+              b0 = 0.997 * b0 + white * 0.029;
+              b1 = 0.985 * b1 + white * 0.032;
+              b2 = 0.950 * b2 + white * 0.048;
+              data[i] = clamp((b0 + b1 + b2 + white * 0.18) * 1.4, -1, 1);
+            }
+
+            // Subtle ambient alpine wind bed
+            const windSrc = this.ctx.createBufferSource();
+            windSrc.buffer = this.noiseBuf;
+            windSrc.loop = true;
+
+            this.windFilter = this.ctx.createBiquadFilter();
+            this.windFilter.type = 'bandpass';
+            this.windFilter.frequency.value = 320;
+            this.windFilter.Q.value = 0.85;
+
+            this.windGain = this.ctx.createGain();
+            this.windGain.gain.value = 0.0;
+
+            windSrc.connect(this.windFilter);
+            this.windFilter.connect(this.windGain);
+            this.windGain.connect(this.master);
+            windSrc.start();
+
+            this.ready = true;
+          } catch {}
+        }
+
+        setMuted(m) {
+          this.muted = m;
+          safeSet(STORAGE_MUTE, m ? '1' : '0');
+          if (this.master && this.ctx) {
+            this.master.gain.setTargetAtTime(m ? 0 : 0.42, this.ctx.currentTime, 0.04);
+          }
+        }
+
+        updateWind(active, speedRatio, slowMo) {
+          if (!this.ready || !this.windGain || !this.windFilter) return;
+          const now = this.ctx.currentTime;
+          const targetVol = active && !this.muted ? lerp(0.055, 0.14, speedRatio) * (slowMo ? 0.55 : 1) : 0;
+          const targetFreq = lerp(260, 660, speedRatio) * (slowMo ? 0.6 : 1);
+          this.windGain.gain.setTargetAtTime(targetVol, now, 0.12);
+          this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.14);
+        }
+
+        playJump(isDouble) {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+
+          // Smooth rising tone
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = isDouble ? 'triangle' : 'sine';
+          const baseF = isDouble ? 330 : 210;
+          const endF = isDouble ? 690 : 440;
+          osc.frequency.setValueAtTime(baseF, now);
+          osc.frequency.exponentialRampToValueAtTime(endF, now + 0.13);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(isDouble ? 0.19 : 0.16, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+          osc.connect(gain);
+          gain.connect(this.master);
+          osc.start(now);
+          osc.stop(now + 0.19);
+
+          // Snow/air puff
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          const flt = this.ctx.createBiquadFilter();
+          flt.type = 'highpass';
+          flt.frequency.value = isDouble ? 1100 : 750;
+          const ng = this.ctx.createGain();
+          ng.gain.setValueAtTime(isDouble ? 0.1 : 0.09, now);
+          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          src.connect(flt);
+          flt.connect(ng);
+          ng.connect(this.master);
+          src.start(now);
+          src.stop(now + 0.14);
+        }
+
+        playLand(intensity) {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          const flt = this.ctx.createBiquadFilter();
+          flt.type = 'lowpass';
+          flt.frequency.value = 520;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(clamp(intensity * 0.16, 0.04, 0.16), now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          src.connect(flt);
+          flt.connect(g);
+          g.connect(this.master);
+          src.start(now);
+          src.stop(now + 0.12);
+        }
+
+        playChocolate() {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + i * 0.048;
+            osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.18, t + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(t);
+            osc.stop(t + 0.3);
+          });
+        }
+
+        playEdelweiss() {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+          [880, 1318.5].forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            const t = now + i * 0.04;
+            osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(i === 0 ? 0.14 : 0.1, t + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(t);
+            osc.stop(t + 0.27);
+          });
+        }
+
+        playPocketWatch() {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+          // Crisp descending/shimmering alpine watch chime
+          const notes = [1174.66, 880, 587.33];
+          notes.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            const t = now + i * 0.075;
+            osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.16, t + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(t);
+            osc.stop(t + 0.58);
+          });
+        }
+
+        playCowbell() {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+          [560, 845].forEach((f) => {
+            const osc = this.ctx.createOscillator();
+            const bp = this.ctx.createBiquadFilter();
+            const g = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(f, now);
+            bp.type = 'bandpass';
+            bp.frequency.value = 720;
+            bp.Q.value = 3.2;
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.055, now + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.connect(bp);
+            bp.connect(g);
+            g.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 0.24);
+          });
+        }
+
+        playTick() {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(1600, now);
+          g.gain.setValueAtTime(0.04, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+          osc.connect(g);
+          g.connect(this.master);
+          osc.start(now);
+          osc.stop(now + 0.045);
+        }
+
+        playCrash(isFall) {
+          if (!this.ready || this.muted) return;
+          const now = this.ctx.currentTime;
+
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = isFall ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(isFall ? 280 : 145, now);
+          osc.frequency.exponentialRampToValueAtTime(isFall ? 65 : 38, now + (isFall ? 0.42 : 0.24));
+          g.gain.setValueAtTime(0.32, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + (isFall ? 0.46 : 0.28));
+          osc.connect(g);
+          g.connect(this.master);
+          osc.start(now);
+          osc.stop(now + 0.48);
+
+          if (!isFall) {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const flt = this.ctx.createBiquadFilter();
+            flt.type = 'lowpass';
+            flt.frequency.value = 920;
+            const ng = this.ctx.createGain();
+            ng.gain.setValueAtTime(0.28, now);
+            ng.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            src.connect(flt);
+            flt.connect(ng);
+            ng.connect(this.master);
+            src.start(now);
+            src.stop(now + 0.3);
+          }
+        }
+      }
+
+      /* =========================================================================
+         3. DOM REFERENCES
+         ========================================================================= */
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+      const shell = document.getElementById('game-shell');
+
+      const elStart = document.getElementById('start-screen');
+      const elStartBest = document.getElementById('start-best');
+      const elBtnStart = document.getElementById('btn-start');
+
+      const elScoreCluster = document.getElementById('score-cluster');
+      const elHudScore = document.getElementById('hud-score');
+      const elHudDist = document.getElementById('hud-dist');
+      const elHudBest = document.getElementById('hud-best');
+      const elHudMult = document.getElementById('hud-mult');
+      const elHudMultSep = document.getElementById('hud-mult-sep');
+
+      const elBarGold = document.getElementById('bar-gold');
+      const elFillGold = document.getElementById('fill-gold');
+      const elBarIce = document.getElementById('bar-ice');
+      const elFillIce = document.getElementById('fill-ice');
+      const elSlowVig = document.getElementById('slowmo-vignette');
+      const elBoostVig = document.getElementById('boost-vignette');
+
+      const elBtnPause = document.getElementById('btn-pause');
+      const elIconPause = document.getElementById('icon-pause');
+      const elIconPlay = document.getElementById('icon-play');
+      const elBtnMute = document.getElementById('btn-mute');
+      const elIconSoundOn = document.getElementById('icon-sound-on');
+      const elIconSoundOff = document.getElementById('icon-sound-off');
+
+      const elPauseModal = document.getElementById('pause-modal');
+      const elBtnResume = document.getElementById('btn-resume');
+      const elBtnPauseRestart = document.getElementById('btn-pause-restart');
+
+      const elGameOverModal = document.getElementById('gameover-modal');
+      const elGoReason = document.getElementById('gameover-reason');
+      const elGoBestNote = document.getElementById('gameover-best-note');
+      const elGoScore = document.getElementById('go-score');
+      const elGoDist = document.getElementById('go-dist');
+      const elGoBest = document.getElementById('go-best');
+      const elGoLoot = document.getElementById('go-loot');
+      const elBtnRestart = document.getElementById('btn-restart');
+
+      const audio = new AlpineAudio();
+
+      /* =========================================================================
+         4. VIEWPORT & SCALING
+         ========================================================================= */
+      let viewW = 1280; // virtual canvas width (changes with aspect ratio)
+      let dpr = 1;
+      let scale = 1;
+
+      function resizeCanvas() {
+        const rect = shell.getBoundingClientRect();
+        const cssW = Math.max(320, rect.width);
+        const cssH = Math.max(240, rect.height);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+        scale = cssH / WORLD_H;
+        viewW = cssW / scale;
+      }
+
+      /* =========================================================================
+         5. GAME STATE & ENTITIES
+         ========================================================================= */
+      const STATE = {
+        TITLE: 'TITLE',
+        PLAYING: 'PLAYING',
+        PAUSED: 'PAUSED',
+        GAME_OVER: 'GAME_OVER',
+      };
+
+      let gameState = STATE.TITLE;
+      let highScore = parseInt(safeGet(STORAGE_HIGH_SCORE, '0'), 10) || 0;
+      let timeNow = 0;
+      let hitstopTimer = 0;
+      let shakeMag = 0;
+      let gameOverLockout = 0;
+      let hudIsLight = false;
+
+      // Run metrics
+      let distancePx = 0;
+      let distanceM = 0;
+      let bonusScore = 0;
+      let totalScore = 0;
+      let currentSpeed = BASE_SPEED;
+      let worldTime = 0;
+      let chocoTimer = 0;
+      let slowMoTimer = 0;
+      let tickAccum = 0;
+      let deathReason = '';
+      let chocoCount = 0;
+      let edelweissCount = 0;
+      let watchCount = 0;
+      let newBestFlag = false;
+
+      // Player state
+      const player = {
+        x: 240,
+        y: GROUND_Y,
+        vy: 0,
+        grounded: true,
+        jumpsUsed: 0,
+        coyote: 0,
+        jumpBuffer: 0,
+        scaleX: 1,
+        scaleY: 1,
+        flipAngle: 0,
+        flipping: false,
+        lean: 0,
+        crashed: false,
+        falling: false,
+        sprayAccum: 0,
+        scarf: [],
+      };
+
+      function resetScarf() {
+        player.scarf = [];
+        for (let i = 0; i < 8; i++) {
+          player.scarf.push({ x: player.x - i * 7, y: player.y - 34 });
+        }
+      }
+
+      // World objects
+      let obstacles = [];
+      let ravines = [];
+      let collectibles = [];
+      let particles = [];
+      let popups = [];
+      let snowFlakes = [];
+      let clouds = [];
+      let bgChaletsFar = [];
+      let bgChaletsNear = [];
+      let trailPosts = [];
+      let stars = [];
+      let spawnCursorX = 950;
+      let postCursorX = 200;
+
+      /* Seed static ambient decorations */
+      function initAmbient() {
+        snowFlakes = [];
+        for (let i = 0; i < 58; i++) {
+          snowFlakes.push({
+            x: Math.random() * 1900,
+            y: Math.random() * GROUND_Y,
+            r: rand(1.1, 2.8),
+            speed: rand(22, 68),
+            drift: rand(-18, -5),
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+        clouds = [];
+        for (let i = 0; i < 7; i++) {
+          clouds.push({
+            x: i * 310 + rand(-40, 80),
+            y: rand(44, 195),
+            w: rand(96, 190),
+            h: rand(26, 46),
+            speed: rand(8, 20),
+          });
+        }
+        stars = [];
+        for (let i = 0; i < 42; i++) {
+          stars.push({
+            x: Math.random(),
+            y: rand(0.03, 0.44),
+            r: rand(0.7, 1.8),
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+        bgChaletsFar = [];
+        for (let i = 0; i < 6; i++) {
+          bgChaletsFar.push({
+            x: i * 420 + rand(20, 140),
+            scale: rand(0.52, 0.72),
+            smokePhase: Math.random() * 10,
+          });
+        }
+        bgChaletsNear = [];
+        for (let i = 0; i < 4; i++) {
+          bgChaletsNear.push({
+            x: i * 660 + rand(40, 220),
+            scale: rand(0.88, 1.12),
+            smokePhase: Math.random() * 10,
+            hasBalcony: Math.random() > 0.35,
+          });
+        }
+        trailPosts = [];
+        postCursorX = 160;
+        for (let i = 0; i < 12; i++) {
+          trailPosts.push({ x: postCursorX, hasFlag: i % 3 === 0 });
+          postCursorX += 210 + rand(-25, 45);
+        }
+      }
+
+      /* Pooled particle emitter */
+      const MAX_PARTICLES = 190;
+      function emitParticle(x, y, vx, vy, r, life, color, gravity, shape) {
+        if (particles.length >= MAX_PARTICLES) particles.shift();
+        particles.push({ x, y, vx, vy, r, life, maxLife: life, color, gravity: gravity ?? 480, shape: shape || 'circle' });
+      }
+
+      function emitSnowBurst(x, y, count, upPower) {
+        for (let i = 0; i < count; i++) {
+          emitParticle(
+            x + rand(-8, 8),
+            y + rand(-3, 2),
+            rand(-160, 70),
+            -rand(60, upPower || 240),
+            rand(2, 5.2),
+            rand(0.28, 0.62),
+            Math.random() > 0.25 ? '#FFFFFF' : '#BAE6FD',
+            680,
+            'circle'
+          );
+        }
+      }
+
+      function emitSparkleBurst(x, y, count, colorA, colorB) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + rand(-0.25, 0.25);
+          const spd = rand(80, 230);
+          emitParticle(
+            x, y,
+            Math.cos(ang) * spd,
+            Math.sin(ang) * spd - 35,
+            rand(2.8, 5.6),
+            rand(0.38, 0.72),
+            i % 2 === 0 ? colorA : colorB,
+            240,
+            'diamond'
+          );
+        }
+      }
+
+      function emitAirRing(x, y) {
+        particles.push({
+          x, y, vx: 0, vy: 18, r: 8, life: 0.34, maxLife: 0.34,
+          color: '#FFFFFF', gravity: 0, shape: 'ring',
+        });
+      }
+
+      function addPopup(x, y, text, color) {
+        popups.push({ x, y, vy: -72, text, color: color || '#0F172A', life: 0.9, maxLife: 0.9 });
+      }
+
+      /* =========================================================================
+         6. PROCEDURAL SPAWNER (Fair, physics-verified spacing)
+         ========================================================================= */
+      function spawnAhead() {
+        const rightEdge = viewW + 360;
+        while (spawnCursorX < rightEdge) {
+          const isDemo = gameState === STATE.TITLE;
+          const diff = clamp(distanceM / 950, 0, 1);
+          const spd = currentSpeed;
+
+          // Decide whether to spawn a ravine (only after a short gentle intro)
+          const ravineChance = isDemo ? 0.16 : lerp(0.14, 0.30, diff);
+          const canRavine = isDemo || distanceM > 38;
+
+          if (canRavine && Math.random() < ravineChance) {
+            const isWide = !isDemo && distanceM > 85 && Math.random() < lerp(0.28, 0.62, diff);
+            const rawW = isWide
+              ? spd * rand(0.56, 0.72)
+              : spd * rand(0.28, 0.40);
+            const w = isWide ? clamp(rawW, 210, 415) : clamp(rawW, 110, 215);
+
+            ravines.push({
+              x: spawnCursorX,
+              w,
+              isWide,
+              seed: Math.random() * 100,
+              passed: false,
+            });
+
+            // Place an inviting arcing trail of collectibles over ravines
+            const arcCount = isWide ? 4 : 3;
+            const arcH = isWide ? 118 : 74;
+            for (let i = 0; i < arcCount; i++) {
+              const frac = (i + 0.5) / arcCount;
+              const cx = spawnCursorX + w * frac;
+              const cy = GROUND_Y - 36 - Math.sin(frac * Math.PI) * arcH;
+              let cType = 'edelweiss';
+              if (isWide && i === Math.floor(arcCount / 2)) {
+                cType = Math.random() < 0.78 ? 'chocolate' : 'watch';
+              } else if (!isWide && i === 1 && Math.random() < 0.35) {
+                cType = 'chocolate';
+              }
+              collectibles.push({
+                x: cx, y: cy, baseY: cy, type: cType,
+                phase: rand(0, Math.PI * 2), taken: false,
+              });
+            }
+
+            const landingPad = Math.max(210, spd * lerp(0.68, 0.48, diff));
+            spawnCursorX += w + landingPad + rand(0, 140);
+            continue;
+          }
+
+          // Spawn a ground obstacle
+          const r = Math.random();
+          let obs = null;
+          if (r < 0.30) {
+            // Snow-covered pine log
+            obs = { type: 'log', x: spawnCursorX, w: 68, h: 36, passed: false, nearMissed: false };
+          } else if (r < 0.56) {
+            // Rocky alpine boulder
+            const s = rand(0.92, 1.18);
+            obs = { type: 'boulder', x: spawnCursorX, w: Math.round(52 * s), h: Math.round(48 * s), passed: false, nearMissed: false, seed: Math.random() * 10 };
+          } else if (r < 0.80) {
+            // Playful grazing Swiss cow
+            obs = {
+              type: 'cow', x: spawnCursorX, w: 72, h: 48,
+              passed: false, nearMissed: false,
+              phase: rand(0, Math.PI * 2), bellRing: 0,
+            };
+          } else {
+            // Wide sculpted snowdrift
+            const w = Math.round(rand(84, 118));
+            obs = { type: 'drift', x: spawnCursorX, w, h: 34, passed: false, nearMissed: false };
+          }
+
+          obstacles.push(obs);
+
+          // Occasional floating collectible above obstacle or in rhythm gap
+          if (Math.random() < 0.52) {
+            const roll = Math.random();
+            let cType = 'edelweiss';
+            if (roll > 0.90 && distanceM > 40) cType = 'watch';
+            else if (roll > 0.58) cType = 'chocolate';
+            const cy = GROUND_Y - obs.h - rand(58, 92);
+            collectibles.push({
+              x: spawnCursorX + obs.w * 0.5,
+              y: cy,
+              baseY: cy,
+              type: cType,
+              phase: rand(0, Math.PI * 2),
+              taken: false,
+            });
+          }
+
+          // Safe gap based on jump air-time + difficulty ramp
+          const minGap = spd * lerp(0.84, 0.56, diff) + obs.w;
+          const maxGap = spd * lerp(1.32, 0.92, diff) + obs.w;
+          const gap = rand(minGap, maxGap);
+
+          // Optional low teaser collectible between obstacles
+          if (gap > 260 && Math.random() < 0.42) {
+            const midX = spawnCursorX + obs.w + (gap - obs.w) * 0.5;
+            const cy = GROUND_Y - rand(40, 74);
+            const roll = Math.random();
+            collectibles.push({
+              x: midX, y: cy, baseY: cy,
+              type: roll > 0.93 && distanceM > 35 ? 'watch' : roll > 0.62 ? 'chocolate' : 'edelweiss',
+              phase: rand(0, Math.PI * 2), taken: false,
+            });
+          }
+
+          spawnCursorX += gap;
+        }
+      }
+
+      /* =========================================================================
+         7. INPUT & STATE TRANSITIONS
+         ========================================================================= */
+      let jumpHeld = false;
+
+      function triggerJumpInput() {
+        audio.unlock();
+        if (gameState === STATE.TITLE) {
+          startGame();
+          return;
+        }
+        if (gameState === STATE.GAME_OVER) {
+          if (gameOverLockout <= 0) startGame();
+          return;
+        }
+        if (gameState !== STATE.PLAYING) return;
+        jumpHeld = true;
+        player.jumpBuffer = JUMP_BUFFER_TIME;
+      }
+
+      function releaseJumpInput() {
+        jumpHeld = false;
+        if (gameState === STATE.PLAYING && player.vy < -180) {
+          player.vy *= JUMP_CUT_MULT;
+        }
+      }
+
+      function executeJump(isDouble) {
+        if (isDouble) {
+          player.vy = DOUBLE_JUMP_VEL;
+          player.jumpsUsed = 2;
+          player.flipping = true;
+          player.flipAngle = 0;
+          player.scaleX = 0.80;
+          player.scaleY = 1.24;
+          emitAirRing(player.x, player.y - 6);
+          emitSnowBurst(player.x, player.y - 4, 8, 120);
+          audio.playJump(true);
+        } else {
+          player.vy = JUMP_VEL;
+          player.grounded = false;
+          player.jumpsUsed = 1;
+          player.coyote = 0;
+          player.scaleX = 0.78;
+          player.scaleY = 1.28;
+          emitSnowBurst(player.x - 6, GROUND_Y, 10, 190);
+          audio.playJump(false);
+        }
+        player.jumpBuffer = 0;
+      }
+
+      function resetWorld(forTitle) {
+        distancePx = 0;
+        distanceM = 0;
+        bonusScore = 0;
+        totalScore = 0;
+        currentSpeed = BASE_SPEED;
+        chocoTimer = 0;
+        slowMoTimer = 0;
+        tickAccum = 0;
+        hitstopTimer = 0;
+        shakeMag = 0;
+        chocoCount = 0;
+        edelweissCount = 0;
+        watchCount = 0;
+        newBestFlag = false;
+        deathReason = '';
+
+        obstacles = [];
+        ravines = [];
+        collectibles = [];
+        particles = [];
+        popups = [];
+
+        player.x = Math.round(clamp(viewW * PLAYER_X_RATIO, 120, 290));
+        player.y = GROUND_Y;
+        player.vy = 0;
+        player.grounded = true;
+        player.jumpsUsed = 0;
+        player.coyote = 0;
+        player.jumpBuffer = 0;
+        player.scaleX = 1;
+        player.scaleY = 1;
+        player.flipAngle = 0;
+        player.flipping = false;
+        player.crashed = false;
+        player.falling = false;
+        player.lean = 0;
+        resetScarf();
+
+        spawnCursorX = forTitle ? viewW * 0.78 : viewW + 180;
+        spawnAhead();
+      }
+
+      function startGame() {
+        audio.unlock();
+        gameState = STATE.PLAYING;
+        jumpHeld = false;
+        resetWorld(false);
+        syncUI();
+      }
+
+      function togglePause() {
+        if (gameState === STATE.PLAYING) {
+          gameState = STATE.PAUSED;
+          jumpHeld = false;
+          syncUI();
+        } else if (gameState === STATE.PAUSED) {
+          gameState = STATE.PLAYING;
+          lastTimestamp = performance.now();
+          syncUI();
+        }
+      }
+
+      function triggerGameOver(reason, isFall) {
+        if (gameState === STATE.GAME_OVER) return;
+        gameState = STATE.GAME_OVER;
+        deathReason = reason;
+        player.crashed = true;
+        player.falling = Boolean(isFall);
+        hitstopTimer = isFall ? 0.0 : 0.06;
+        shakeMag = isFall ? 7 : 13;
+        gameOverLockout = 0.28;
+        jumpHeld = false;
+
+        if (!isFall) {
+          emitSnowBurst(player.x, player.y - 16, 26, 360);
+          emitSparkleBurst(player.x, player.y - 22, 10, '#F8FAFC', '#DC2626');
+        }
+        audio.playCrash(isFall);
+
+        const finalScore = Math.floor(totalScore);
+        if (finalScore > highScore) {
+          highScore = finalScore;
+          safeSet(STORAGE_HIGH_SCORE, highScore);
+          newBestFlag = true;
+        }
+        syncUI();
+      }
+
+      function syncUI() {
+        const isTitle = gameState === STATE.TITLE;
+        const isPlaying = gameState === STATE.PLAYING;
+        const isPaused = gameState === STATE.PAUSED;
+        const isOver = gameState === STATE.GAME_OVER;
+
+        elStart.classList.toggle('is-hidden', !isTitle);
+        elScoreCluster.classList.toggle('is-hidden', isTitle);
+        elBtnPause.classList.toggle('is-hidden', isTitle || isOver);
+
+        elPauseModal.classList.toggle('is-open', isPaused);
+        elGameOverModal.classList.toggle('is-open', isOver);
+
+        elIconPause.style.display = isPaused ? 'none' : 'block';
+        elIconPlay.style.display = isPaused ? 'block' : 'none';
+
+        elIconSoundOn.style.display = audio.muted ? 'none' : 'block';
+        elIconSoundOff.style.display = audio.muted ? 'block' : 'none';
+
+        elStartBest.textContent = highScore > 0 ? `Best ${highScore.toLocaleString()}` : '';
+
+        if (isOver) {
+          elGoReason.textContent = deathReason;
+          elGoBestNote.textContent = newBestFlag ? 'NEW HIGH SCORE' : '';
+          elGoScore.textContent = Math.floor(totalScore).toLocaleString();
+          elGoDist.textContent = `${Math.floor(distanceM).toLocaleString()} m`;
+          elGoBest.textContent = highScore.toLocaleString();
+          elGoLoot.textContent = `${chocoCount} Chocolate · ${edelweissCount} Edelweiss · ${watchCount} ${watchCount === 1 ? 'Watch' : 'Watches'}`;
+        }
+
+        if (isPlaying || isPaused) {
+          updateHudValues();
+        } else {
+          elBarGold.classList.remove('is-active');
+          elBarIce.classList.remove('is-active');
+          elSlowVig.classList.remove('is-active');
+          elBoostVig.classList.remove('is-active');
+        }
+      }
+
+      function updateHudValues() {
+        elHudScore.textContent = Math.floor(totalScore).toLocaleString();
+        elHudDist.textContent = `${Math.floor(distanceM).toLocaleString()} m`;
+        elHudBest.textContent = `Best ${Math.max(highScore, Math.floor(totalScore)).toLocaleString()}`;
+
+        const multActive = chocoTimer > 0;
+        elHudMult.style.display = multActive ? 'inline' : 'none';
+        elHudMultSep.style.display = multActive ? 'inline' : 'none';
+
+        elBarGold.classList.toggle('is-active', multActive);
+        if (multActive) {
+          elFillGold.style.transform = `scaleX(${clamp(chocoTimer / CHOCO_DURATION, 0, 1)})`;
+        }
+
+        const slowActive = slowMoTimer > 0;
+        elBarIce.classList.toggle('is-active', slowActive);
+        if (slowActive) {
+          elFillIce.style.transform = `scaleX(${clamp(slowMoTimer / SLOW_MO_DURATION, 0, 1)})`;
+        }
+
+        elSlowVig.classList.toggle('is-active', slowActive && gameState === STATE.PLAYING);
+        elBoostVig.classList.toggle('is-active', multActive && gameState === STATE.PLAYING);
+      }
+
+      /* Bind controls */
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (gameState === STATE.PAUSED) {
+            togglePause();
+            return;
+          }
+          triggerJumpInput();
+        } else if (e.code === 'Enter') {
+          if (gameState === STATE.TITLE || (gameState === STATE.GAME_OVER && gameOverLockout <= 0)) {
+            e.preventDefault();
+            startGame();
+          }
+        } else if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
+            e.preventDefault();
+            togglePause();
+          }
+        } else if (e.code === 'KeyM') {
+          audio.unlock();
+          audio.setMuted(!audio.muted);
+          syncUI();
+        }
+      }, { passive: false });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          releaseJumpInput();
+        }
+      });
+
+      window.addEventListener('blur', () => {
+        jumpHeld = false;
+        if (gameState === STATE.PLAYING) {
+          togglePause();
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && gameState === STATE.PLAYING) {
+          togglePause();
+        }
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (gameState === STATE.PLAYING) {
+          triggerJumpInput();
+        }
+      }, { passive: false });
+
+      window.addEventListener('pointerup', () => {
+        if (jumpHeld) releaseJumpInput();
+      });
+
+      window.addEventListener('pointercancel', () => {
+        jumpHeld = false;
+      });
+
+      elBtnStart.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startGame();
+      });
+
+      elBtnRestart.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startGame();
+      });
+
+      elBtnPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.unlock();
+        togglePause();
+      });
+
+      elBtnResume.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+      });
+
+      elBtnPauseRestart.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startGame();
+      });
+
+      elBtnMute.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.unlock();
+        audio.setMuted(!audio.muted);
+        syncUI();
+      });
+
+      /* =========================================================================
+         8. SIMULATION UPDATE
+         ========================================================================= */
+      function isOverRavine(x, pad) {
+        const p = pad || 0;
+        for (let i = 0; i < ravines.length; i++) {
+          const r = ravines[i];
+          if (x > r.x + p && x < r.x + r.w - p) return true;
+        }
+        return false;
+      }
+
+      function updateSimulation(rawDt) {
+        timeNow += rawDt;
+        if (gameOverLockout > 0) gameOverLockout = Math.max(0, gameOverLockout - rawDt);
+        if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - rawDt * 42);
+
+        if (gameState === STATE.PAUSED) {
+          audio.updateWind(false, 0, false);
+          return;
+        }
+
+        if (hitstopTimer > 0) {
+          hitstopTimer -= rawDt;
+          return;
+        }
+
+        // Player stays responsive even when slow-mo slows the world
+        const isSlow = slowMoTimer > 0 && gameState === STATE.PLAYING;
+        const timeScale = isSlow ? SLOW_MO_FACTOR : 1.0;
+        const dt = rawDt * timeScale;
+
+        const isPlaying = gameState === STATE.PLAYING;
+        const isTitle = gameState === STATE.TITLE;
+
+        // Tick timers
+        if (isPlaying) {
+          if (chocoTimer > 0) chocoTimer = Math.max(0, chocoTimer - rawDt);
+          if (slowMoTimer > 0) {
+            slowMoTimer = Math.max(0, slowMoTimer - rawDt);
+            tickAccum += rawDt;
+            if (tickAccum >= 0.72 && slowMoTimer > 0.25) {
+              tickAccum = 0;
+              audio.playTick();
+            }
+          }
+        }
+
+        // Target speed & smooth ramp
+        let targetSpeed = isTitle
+          ? 275
+          : lerp(BASE_SPEED, MAX_SPEED, clamp(distanceM / 1300, 0, 1)) + (chocoTimer > 0 ? BOOST_SPEED_BONUS : 0);
+
+        if (gameState === STATE.GAME_OVER) {
+          targetSpeed = 0;
+        }
+        currentSpeed = lerp(currentSpeed, targetSpeed, clamp(rawDt * 4.5, 0, 1));
+
+        const moveX = currentSpeed * dt;
+        worldTime += dt;
+
+        if (isPlaying || isTitle) {
+          distancePx += moveX;
+          if (isPlaying) {
+            const dMeters = moveX / 13.5;
+            distanceM += dMeters;
+            // Smooth score accumulation (2x during Chocolate burst!)
+            const mult = chocoTimer > 0 ? 2 : 1;
+            totalScore += dMeters * mult;
+          }
+        }
+
+        // Keep player X positioned smoothly on resize
+        player.x = lerp(player.x, Math.round(clamp(viewW * PLAYER_X_RATIO, 120, 290)), clamp(rawDt * 8, 0, 1));
+
+        // Title-screen autopilot so the Alps feel alive before Play!
+        if (isTitle) {
+          for (let i = 0; i < obstacles.length; i++) {
+            const o = obstacles[i];
+            const dist = o.x - player.x;
+            if (dist > 15 && dist < 110 && player.grounded) {
+              executeJump(false);
+              break;
+            }
+          }
+          for (let i = 0; i < ravines.length; i++) {
+            const r = ravines[i];
+            const dist = r.x - player.x;
+            if (dist > 4 && dist < 76 && player.grounded) {
+              executeJump(false);
+              break;
+            } else if (!player.grounded && player.jumpsUsed === 1 && player.vy > -120 && isOverRavine(player.x, -18)) {
+              executeJump(true);
+              break;
+            }
+          }
+        }
+
+        // Player vertical physics
+        if (isPlaying || isTitle) {
+          const overGap = isOverRavine(player.x, 12);
+
+          if (player.grounded) {
+            if (overGap) {
+              player.grounded = false;
+              player.coyote = COYOTE_TIME;
+            } else {
+              player.coyote = COYOTE_TIME;
+            }
+          } else {
+            player.coyote = Math.max(0, player.coyote - rawDt);
+          }
+
+          if (player.jumpBuffer > 0) {
+            player.jumpBuffer = Math.max(0, player.jumpBuffer - rawDt);
+            if (player.grounded || player.coyote > 0) {
+              executeJump(false);
+            } else if (player.jumpsUsed < 2) {
+              executeJump(true);
+            }
+          }
+
+          if (!player.grounded) {
+            player.vy += GRAVITY * rawDt;
+            player.y += player.vy * rawDt;
+
+            if (player.flipping) {
+              player.flipAngle += rawDt * 13.5;
+              if (player.flipAngle >= Math.PI * 2) {
+                player.flipAngle = 0;
+                player.flipping = false;
+              }
+            }
+
+            // Land on trail if not over ravine
+            if (player.y >= GROUND_Y && !isOverRavine(player.x, 10)) {
+              const impact = clamp(player.vy / 850, 0.25, 1);
+              player.y = GROUND_Y;
+              player.vy = 0;
+              player.grounded = true;
+              player.jumpsUsed = 0;
+              player.flipping = false;
+              player.flipAngle = 0;
+              player.scaleX = 1 + 0.28 * impact;
+              player.scaleY = 1 - 0.26 * impact;
+              if (isPlaying) {
+                audio.playLand(impact);
+                if (impact > 0.72) shakeMag = Math.max(shakeMag, 2.5);
+              }
+              emitSnowBurst(player.x, GROUND_Y, 12, 160 + impact * 120);
+            } else if (player.y > GROUND_Y + 135) {
+              if (isPlaying) {
+                triggerGameOver('Fell into an icy glacier ravine.', true);
+              } else {
+                player.y = GROUND_Y;
+                player.vy = 0;
+                player.grounded = true;
+                player.jumpsUsed = 0;
+              }
+            }
+          }
+
+          // Smooth squash & stretch recovery
+          player.scaleX = lerp(player.scaleX, 1, clamp(rawDt * 13, 0, 1));
+          player.scaleY = lerp(player.scaleY, 1, clamp(rawDt * 13, 0, 1));
+          player.lean = lerp(player.lean, player.grounded ? clamp((currentSpeed - 300) / 1400, 0.04, 0.26) : clamp(player.vy / 2600, -0.22, 0.22), clamp(rawDt * 10, 0, 1));
+
+          // Ground snow spray
+          if (player.grounded && !overGap) {
+            player.sprayAccum += dt * currentSpeed;
+            if (player.sprayAccum > 20) {
+              player.sprayAccum = 0;
+              emitParticle(
+                player.x - 16,
+                GROUND_Y - rand(1, 5),
+                -currentSpeed * rand(0.18, 0.42),
+                -rand(32, 115),
+                rand(2.0, 4.6),
+                rand(0.24, 0.48),
+                chocoTimer > 0 && Math.random() > 0.65 ? '#FDE047' : '#FFFFFF',
+                420,
+                chocoTimer > 0 && Math.random() > 0.72 ? 'diamond' : 'circle'
+              );
+            }
+          }
+        } else if (gameState === STATE.GAME_OVER && player.falling) {
+          player.vy += GRAVITY * rawDt;
+          player.y += player.vy * rawDt;
+        }
+
+        // Update fluttering scarf physics
+        const anchorX = player.x - 2;
+        const anchorY = player.y - 34 * player.scaleY;
+        if (player.scarf.length > 0) {
+          player.scarf[0].x = anchorX;
+          player.scarf[0].y = anchorY;
+          const waveSpeed = currentSpeed * 0.042 + 8;
+          for (let i = 1; i < player.scarf.length; i++) {
+            const prev = player.scarf[i - 1];
+            const node = player.scarf[i];
+            node.x = prev.x - 6.8;
+            const wave = Math.sin(timeNow * waveSpeed - i * 0.75) * (2.2 + i * 0.55);
+            const dragY = player.vy * 0.012;
+            node.y = lerp(node.y, prev.y + wave - dragY * (i * 0.25), clamp(rawDt * 22, 0, 1));
+          }
+        }
+
+        // Scroll obstacles, ravines, collectibles
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          o.x -= moveX;
+          if (o.type === 'cow') {
+            o.phase += dt * 3.8;
+            if (o.bellRing > 0) o.bellRing = Math.max(0, o.bellRing - dt * 2.5);
+          }
+
+          if (isPlaying && !o.passed && o.x + o.w < player.x - 14) {
+            o.passed = true;
+            if (o.type === 'cow' && Math.abs(player.y - (GROUND_Y - o.h)) < 95) {
+              o.bellRing = 1;
+              audio.playCowbell();
+            }
+          }
+
+          // Fair inset collision box
+          if (isPlaying && !player.crashed) {
+            const pLeft = player.x - 9;
+            const pRight = player.x + 11;
+            const pTop = player.y - 44 * player.scaleY;
+            const pBot = player.y - 3;
+
+            const padX = o.type === 'drift' ? 16 : 9;
+            const padTop = o.type === 'drift' ? 8 : 6;
+            const oLeft = o.x + padX;
+            const oRight = o.x + o.w - padX;
+            const oTop = GROUND_Y - o.h + padTop;
+
+            if (pRight > oLeft && pLeft < oRight && pBot > oTop && pTop < GROUND_Y) {
+              const msgs = {
+                log: 'Clipped a snow-covered pine log.',
+                boulder: 'Caught the edge of an alpine boulder.',
+                cow: 'Startled a grazing Swiss cow.',
+                drift: 'Ploughed right into a heavy snowdrift.',
+              };
+              triggerGameOver(msgs[o.type] || 'Wiped out on the slope.', false);
+            } else if (!o.nearMissed && pRight > oLeft && pLeft < oRight && pBot <= oTop && oTop - pBot < 22) {
+              o.nearMissed = true;
+              const mult = chocoTimer > 0 ? 2 : 1;
+              totalScore += 15 * mult;
+              addPopup(player.x + 10, player.y - 62, `+${15 * mult} CLOSE`, '#0F172A');
+            }
+          }
+
+          if (o.x + o.w < -160) obstacles.splice(i, 1);
+        }
+
+        for (let i = ravines.length - 1; i >= 0; i--) {
+          const r = ravines[i];
+          r.x -= moveX;
+          if (isPlaying && !r.passed && r.x + r.w < player.x - 20) {
+            r.passed = true;
+            if (r.isWide) {
+              const mult = chocoTimer > 0 ? 2 : 1;
+              totalScore += 30 * mult;
+              addPopup(player.x + 12, player.y - 66, `+${30 * mult} CLEARED`, '#0369A1');
+            }
+          }
+          if (r.x + r.w < -160) ravines.splice(i, 1);
+        }
+
+        for (let i = collectibles.length - 1; i >= 0; i--) {
+          const c = collectibles[i];
+          c.x -= moveX;
+          c.phase += dt * 4.2;
+          c.y = c.baseY + Math.sin(c.phase) * 6;
+
+          if (isPlaying && !c.taken) {
+            const dx = player.x - c.x;
+            const dy = (player.y - 24) - c.y;
+            if (dx * dx + dy * dy < 38 * 38) {
+              c.taken = true;
+              const mult = chocoTimer > 0 ? 2 : 1;
+              if (c.type === 'chocolate') {
+                chocoCount += 1;
+                const pts = 50 * mult;
+                bonusScore += pts;
+                totalScore += pts;
+                chocoTimer = CHOCO_DURATION;
+                emitSparkleBurst(c.x, c.y, 18, '#FBBF24', '#FEF08A');
+                addPopup(c.x, c.y - 16, `+${pts}  2×`, '#B45309');
+                audio.playChocolate();
+              } else if (c.type === 'edelweiss') {
+                edelweissCount += 1;
+                const pts = 25 * mult;
+                bonusScore += pts;
+                totalScore += pts;
+                emitSparkleBurst(c.x, c.y, 12, '#FFFFFF', '#FDE047');
+                addPopup(c.x, c.y - 12, `+${pts}`, '#15803D');
+                audio.playEdelweiss();
+              } else if (c.type === 'watch') {
+                watchCount += 1;
+                const pts = 40 * mult;
+                bonusScore += pts;
+                totalScore += pts;
+                slowMoTimer = SLOW_MO_DURATION;
+                tickAccum = 0;
+                emitSparkleBurst(c.x, c.y, 16, '#38BDF8', '#FEF08A');
+                addPopup(c.x, c.y - 16, 'SLOW-MO', '#0284C7');
+                audio.playPocketWatch();
+              }
+            }
+          }
+          if (c.taken || c.x < -80) collectibles.splice(i, 1);
+        }
+
+        // Scroll background chalets, trail posts, clouds, snowflakes
+        for (let i = 0; i < bgChaletsFar.length; i++) {
+          const c = bgChaletsFar[i];
+          c.x -= moveX * 0.28;
+          if (c.x < -140) c.x += 420 * bgChaletsFar.length;
+        }
+        for (let i = 0; i < bgChaletsNear.length; i++) {
+          const c = bgChaletsNear[i];
+          c.x -= moveX * 0.55;
+          if (c.x < -200) c.x += 660 * bgChaletsNear.length;
+        }
+        for (let i = 0; i < trailPosts.length; i++) {
+          const p = trailPosts[i];
+          p.x -= moveX * 0.92;
+          if (p.x < -60) p.x += 2520;
+        }
+        for (let i = 0; i < clouds.length; i++) {
+          const cl = clouds[i];
+          cl.x -= (cl.speed + currentSpeed * 0.045) * dt;
+          if (cl.x + cl.w < -120) {
+            cl.x = viewW + rand(60, 220);
+            cl.y = rand(40, 195);
+          }
+        }
+        for (let i = 0; i < snowFlakes.length; i++) {
+          const s = snowFlakes[i];
+          s.x += (s.drift - currentSpeed * 0.22) * dt;
+          s.y += s.speed * dt;
+          if (s.y > GROUND_Y + 20) {
+            s.y = -10;
+            s.x = Math.random() * (viewW + 240);
+          }
+          if (s.x < -30) {
+            s.x = viewW + rand(20, 180);
+          }
+        }
+
+        spawnCursorX -= moveX;
+        spawnAhead();
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= rawDt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          if (p.shape === 'ring') {
+            p.r += rawDt * 125;
+            p.y += p.vy * rawDt;
+          } else {
+            p.vy += p.gravity * rawDt;
+            p.x += p.vx * rawDt - moveX * 0.28;
+            p.y += p.vy * rawDt;
+          }
+        }
+
+        // Update popups
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.life -= rawDt;
+          if (pop.life <= 0) {
+            popups.splice(i, 1);
+            continue;
+          }
+          pop.y += pop.vy * rawDt;
+          pop.vy *= 0.96;
+        }
+
+        // Update ambient audio wind
+        audio.updateWind(isPlaying, clamp((currentSpeed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED), 0, 1), isSlow);
+
+        if (isPlaying) {
+          updateHudValues();
+        }
+      }
+
+      /* =========================================================================
+         9. RENDERING HELPERS (Crisp Swiss Poster Aesthetic)
+         ========================================================================= */
+      function drawSkyAndSun(sky) {
+        const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+        grad.addColorStop(0, sky.top);
+        grad.addColorStop(0.56, sky.mid);
+        grad.addColorStop(1, sky.horizon);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, viewW, WORLD_H);
+
+        // Subtle alpine stars near dusk
+        if (sky.lightHud > 0.3) {
+          const alpha = clamp((sky.lightHud - 0.3) / 0.7, 0, 0.85);
+          ctx.fillStyle = '#FFFFFF';
+          for (let i = 0; i < stars.length; i++) {
+            const st = stars[i];
+            const tw = 0.6 + 0.4 * Math.sin(timeNow * 2.2 + st.phase);
+            ctx.globalAlpha = alpha * tw;
+            ctx.beginPath();
+            ctx.arc(st.x * viewW, st.y * WORLD_H, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Sun arc across sky as daylight transitions to sunset
+        const sunX = viewW * 0.74 - Math.sin(sky.u * Math.PI) * viewW * 0.14;
+        const sunY = lerp(84, 245, Math.pow(Math.sin(sky.u * Math.PI), 0.9));
+
+        const halo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 155);
+        halo.addColorStop(0, sky.sun);
+        halo.addColorStop(0.28, sky.glow.replace('rgb', 'rgba').replace(')', ',0.45)'));
+        halo.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 155, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = sky.sun;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp stylized clouds
+        ctx.fillStyle = sky.lightHud > 0.6 ? 'rgba(254, 226, 202, 0.55)' : 'rgba(255, 255, 255, 0.78)';
+        for (let i = 0; i < clouds.length; i++) {
+          const cl = clouds[i];
+          ctx.beginPath();
+          ctx.roundRect(cl.x, cl.y, cl.w, cl.h * 0.62, cl.h * 0.35);
+          ctx.arc(cl.x + cl.w * 0.34, cl.y + 4, cl.h * 0.52, Math.PI, 0);
+          ctx.arc(cl.x + cl.w * 0.62, cl.y + 8, cl.h * 0.42, Math.PI, 0);
+          ctx.fill();
+        }
+      }
+
+      /* Iconic Matterhorn-style hooked peaks */
+      function drawMatterhornRange(sky) {
+        const span = 1280;
+        const offset = (distancePx * 0.055) % span;
+
+        for (let rep = -1; rep <= Math.ceil(viewW / span) + 1; rep++) {
+          const ox = rep * span - offset;
+
+          // Broad back ridge
+          ctx.fillStyle = sky.farShadow;
+          ctx.beginPath();
+          ctx.moveTo(ox, GROUND_Y);
+          ctx.lineTo(ox + 180, 212);
+          ctx.lineTo(ox + 340, 278);
+          ctx.lineTo(ox + 530, 178);
+          ctx.lineTo(ox + 700, 260);
+          ctx.lineTo(ox + 890, 198);
+          ctx.lineTo(ox + 1090, 252);
+          ctx.lineTo(ox + span, 226);
+          ctx.lineTo(ox + span, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Hero Matterhorn peak (asymmetric curved horn!)
+          const mx = ox + 530;
+          const my = 118;
+          // Shadowed left face
+          ctx.fillStyle = sky.farShadow;
+          ctx.beginPath();
+          ctx.moveTo(mx - 195, GROUND_Y);
+          ctx.quadraticCurveTo(mx - 90, 286, mx - 32, 195);
+          ctx.quadraticCurveTo(mx - 14, 146, mx + 12, my);
+          ctx.lineTo(mx - 6, 260);
+          ctx.lineTo(mx - 16, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Sunlit snow right face
+          ctx.fillStyle = sky.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(mx + 12, my);
+          ctx.quadraticCurveTo(mx + 26, 172, mx + 82, 240);
+          ctx.lineTo(mx + 210, GROUND_Y);
+          ctx.lineTo(mx - 16, GROUND_Y);
+          ctx.lineTo(mx - 6, 260);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle shadow crag cut on right slope
+          ctx.fillStyle = sky.snowShade;
+          ctx.beginPath();
+          ctx.moveTo(mx + 12, my);
+          ctx.lineTo(mx + 42, 210);
+          ctx.lineTo(mx + 16, 228);
+          ctx.lineTo(mx + 5, 290);
+          ctx.lineTo(mx - 6, 260);
+          ctx.closePath();
+          ctx.fill();
+
+          // Secondary snow-capped peak (left)
+          const p2x = ox + 180;
+          const p2y = 178;
+          ctx.fillStyle = sky.farMtn;
+          ctx.beginPath();
+          ctx.moveTo(p2x - 160, GROUND_Y);
+          ctx.lineTo(p2x, p2y);
+          ctx.lineTo(p2x + 175, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = sky.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(p2x, p2y);
+          ctx.lineTo(p2x + 56, p2y + 84);
+          ctx.lineTo(p2x + 14, p2y + 68);
+          ctx.lineTo(p2x - 6, p2y + 92);
+          ctx.lineTo(p2x - 28, p2y + 72);
+          ctx.closePath();
+          ctx.fill();
+
+          // Secondary peak (right)
+          const p3x = ox + 995;
+          const p3y = 166;
+          ctx.fillStyle = sky.farShadow;
+          ctx.beginPath();
+          ctx.moveTo(p3x - 170, GROUND_Y);
+          ctx.lineTo(p3x, p3y);
+          ctx.lineTo(p3x + 2, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = sky.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(p3x, p3y);
+          ctx.lineTo(p3x + 165, GROUND_Y);
+          ctx.lineTo(p3x + 2, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      function drawMidPeaks(sky) {
+        const span = 1100;
+        const offset = (distancePx * 0.14) % span;
+
+        for (let rep = -1; rep <= Math.ceil(viewW / span) + 1; rep++) {
+          const ox = rep * span - offset;
+          ctx.fillStyle = sky.midShadow;
+          ctx.beginPath();
+          ctx.moveTo(ox, GROUND_Y);
+          ctx.lineTo(ox + 150, 268);
+          ctx.lineTo(ox + 340, 326);
+          ctx.lineTo(ox + 540, 244);
+          ctx.lineTo(ox + 750, 318);
+          ctx.lineTo(ox + 940, 262);
+          ctx.lineTo(ox + span, 312);
+          ctx.lineTo(ox + span, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Sunlit snowy faces
+          const caps = [
+            [ox + 150, 268, 72],
+            [ox + 540, 244, 88],
+            [ox + 940, 262, 74],
+          ];
+          ctx.fillStyle = sky.snowShade;
+          for (let i = 0; i < caps.length; i++) {
+            const [cx, cy, ch] = caps[i];
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + ch * 0.85, cy + ch);
+            ctx.lineTo(cx + 8, cy + ch * 0.85);
+            ctx.lineTo(cx - 10, cy + ch * 0.95);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawPineTree(x, y, h, w, sky, snowy) {
+        // Tiny warm trunk
+        ctx.fillStyle = '#451A03';
+        ctx.fillRect(x - w * 0.08, y - h * 0.16, w * 0.16, h * 0.18);
+
+        // 3 lush emerald bough tiers
+        for (let t = 0; t < 3; t++) {
+          const ty = y - h * (0.14 + t * 0.25);
+          const tw = w * (1 - t * 0.22);
+          const th = h * (0.42 - t * 0.05);
+
+          ctx.fillStyle = t === 0 ? sky.pineDark : sky.pine;
+          ctx.beginPath();
+          ctx.moveTo(x, ty - th);
+          ctx.lineTo(x + tw * 0.5, ty);
+          ctx.lineTo(x - tw * 0.5, ty);
+          ctx.closePath();
+          ctx.fill();
+
+          // Snow dusting on top of each bough
+          if (snowy) {
+            ctx.fillStyle = sky.snowTint;
+            ctx.beginPath();
+            ctx.moveTo(x, ty - th);
+            ctx.lineTo(x + tw * 0.26, ty - th * 0.48);
+            ctx.lineTo(x + tw * 0.06, ty - th * 0.58);
+            ctx.lineTo(x - tw * 0.12, ty - th * 0.46);
+            ctx.lineTo(x - tw * 0.25, ty - th * 0.50);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawChalet(x, y, s, sky, smokePhase, detailed) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+
+        // Chimney
+        ctx.fillStyle = '#64748B';
+        ctx.fillRect(16, -68, 9, 20);
+
+        // Gently rising chimney smoke puffs
+        for (let i = 0; i < 3; i++) {
+          const p = (timeNow * 0.45 + smokePhase + i * 0.33) % 1;
+          ctx.fillStyle = `rgba(255,255,255,${(1 - p) * 0.48})`;
+          ctx.beginPath();
+          ctx.arc(20 - p * 22, -72 - p * 28, 3.5 + p * 6.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Main warm chalet timber body
+        ctx.fillStyle = '#92400E';
+        ctx.fillRect(-30, -40, 60, 40);
+
+        // Lower stone foundation strip
+        ctx.fillStyle = '#64748B';
+        ctx.fillRect(-30, -10, 60, 10);
+
+        // Upper timber gable
+        ctx.fillStyle = '#B45309';
+        ctx.beginPath();
+        ctx.moveTo(-32, -40);
+        ctx.lineTo(0, -64);
+        ctx.lineTo(32, -40);
+        ctx.closePath();
+        ctx.fill();
+
+        // Wooden balcony rail
+        if (detailed) {
+          ctx.fillStyle = '#451A03';
+          ctx.fillRect(-26, -24, 52, 3);
+          ctx.fillRect(-24, -30, 48, 2);
+        }
+
+        // Cozy windows (softly illuminate golden amber during sunset/dusk!)
+        const winR = Math.round(lerp(56, 253, sky.glowWin));
+        const winG = Math.round(lerp(92, 224, sky.glowWin));
+        const winB = Math.round(lerp(122, 118, sky.glowWin));
+        ctx.fillStyle = `rgb(${winR},${winG},${winB})`;
+        ctx.fillRect(-19, -34, 10, 9);
+        ctx.fillRect(9, -34, 10, 9);
+        ctx.fillRect(-4, -52, 8, 8);
+        if (sky.glowWin > 0.35) {
+          ctx.fillStyle = `rgba(251, 191, 36, ${sky.glowWin * 0.24})`;
+          ctx.beginPath();
+          ctx.arc(-14, -29.5, 11, 0, Math.PI * 2);
+          ctx.arc(14, -29.5, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Timber door
+        ctx.fillStyle = '#451A03';
+        ctx.fillRect(-5, -18, 10, 18);
+
+        // Pitched eaves roof with crisp snow blanket
+        ctx.fillStyle = '#451A03';
+        ctx.beginPath();
+        ctx.moveTo(-40, -37);
+        ctx.lineTo(0, -69);
+        ctx.lineTo(40, -37);
+        ctx.lineTo(35, -33);
+        ctx.lineTo(0, -61);
+        ctx.lineTo(-35, -33);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = sky.snowTint;
+        ctx.beginPath();
+        ctx.moveTo(-40, -39);
+        ctx.quadraticCurveTo(-20, -56, 0, -72);
+        ctx.quadraticCurveTo(20, -56, 40, -39);
+        ctx.lineTo(36, -37);
+        ctx.lineTo(0, -64);
+        ctx.lineTo(-36, -37);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawFoothillsAndForest(sky) {
+        // Far emerald slope
+        ctx.fillStyle = sky.hillFar;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        for (let x = 0; x <= viewW + 40; x += 40) {
+          const wx = x + distancePx * 0.28;
+          const hy = 356 + Math.sin(wx * 0.0042) * 26 + Math.cos(wx * 0.009) * 10;
+          ctx.lineTo(x, hy);
+        }
+        ctx.lineTo(viewW, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Far tiny chalets perched on ridge
+        for (let i = 0; i < bgChaletsFar.length; i++) {
+          const ch = bgChaletsFar[i];
+          if (ch.x < -100 || ch.x > viewW + 100) continue;
+          const wx = ch.x + distancePx * 0.28;
+          const hy = 356 + Math.sin(wx * 0.0042) * 26 + Math.cos(wx * 0.009) * 10;
+          drawChalet(ch.x, hy + 4, ch.scale, sky, ch.smokePhase, false);
+        }
+
+        // Far pine treeline
+        const treeStepF = 68;
+        const tStartF = Math.floor((distancePx * 0.28) / treeStepF) * treeStepF;
+        for (let wx = tStartF - treeStepF; wx < distancePx * 0.28 + viewW + 120; wx += treeStepF) {
+          const sx = wx - distancePx * 0.28;
+          const seed = Math.abs(Math.sin(wx * 12.9898));
+          const hy = 368 + Math.sin(wx * 0.0042) * 24 + Math.cos(wx * 0.009) * 10;
+          drawPineTree(sx + seed * 22, hy + 16, 38 + seed * 22, 22 + seed * 10, sky, false);
+        }
+
+        // Near lush emerald hillside
+        ctx.fillStyle = sky.hillNear;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        for (let x = 0; x <= viewW + 40; x += 36) {
+          const wx = x + distancePx * 0.55;
+          const hy = 392 + Math.sin(wx * 0.0055 + 1.4) * 18 + Math.cos(wx * 0.011) * 7;
+          ctx.lineTo(x, hy);
+        }
+        ctx.lineTo(viewW, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cozy trackside wooden Swiss chalets
+        for (let i = 0; i < bgChaletsNear.length; i++) {
+          const ch = bgChaletsNear[i];
+          if (ch.x < -140 || ch.x > viewW + 140) continue;
+          const wx = ch.x + distancePx * 0.55;
+          const hy = 392 + Math.sin(wx * 0.0055 + 1.4) * 18 + Math.cos(wx * 0.011) * 7;
+          drawChalet(ch.x, hy + 12, ch.scale, sky, ch.smokePhase, ch.hasBalcony);
+        }
+
+        // Crisp foreground emerald pines
+        const treeStepN = 104;
+        const tStartN = Math.floor((distancePx * 0.55) / treeStepN) * treeStepN;
+        for (let wx = tStartN - treeStepN; wx < distancePx * 0.55 + viewW + 140; wx += treeStepN) {
+          const sx = wx - distancePx * 0.55;
+          const seed = Math.abs(Math.sin(wx * 78.233));
+          if (seed < 0.22) continue; // Keep breathing space for chalets
+          drawPineTree(sx, GROUND_Y + 6, 62 + seed * 38, 36 + seed * 18, sky, true);
+        }
+      }
+
+      /* Sleek alpine glacier trail with carved icy ravines */
+      function drawTrail(sky) {
+        // Wooden alpine trail posts & tiny Swiss crimson pennants
+        for (let i = 0; i < trailPosts.length; i++) {
+          const p = trailPosts[i];
+          if (isOverRavine(p.x, -16)) continue;
+          ctx.fillStyle = '#78350F';
+          ctx.fillRect(p.x - 2, GROUND_Y - 26, 4, 28);
+          if (p.hasFlag) {
+            const flutter = Math.sin(timeNow * 8 + p.x * 0.05) * 3;
+            ctx.fillStyle = '#DC2626';
+            ctx.beginPath();
+            ctx.moveTo(p.x + 2, GROUND_Y - 25);
+            ctx.lineTo(p.x + 20, GROUND_Y - 21 + flutter * 0.5);
+            ctx.lineTo(p.x + 17, GROUND_Y - 12 + flutter);
+            ctx.lineTo(p.x + 2, GROUND_Y - 12);
+            ctx.closePath();
+            ctx.fill();
+            // Miniature white Swiss cross
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(p.x + 7, GROUND_Y - 21, 2.2, 6.2);
+            ctx.fillRect(p.x + 5, GROUND_Y - 19, 6.2, 2.2);
+          }
+        }
+
+        // Build solid trail segments excluding ravines
+        const segs = [];
+        let cursor = -20;
+        const sorted = ravines.slice().sort((a, b) => a.x - b.x);
+        for (let i = 0; i < sorted.length; i++) {
+          const r = sorted[i];
+          if (r.x > cursor) segs.push([cursor, r.x]);
+          cursor = Math.max(cursor, r.x + r.w);
+        }
+        if (cursor < viewW + 40) segs.push([cursor, viewW + 40]);
+
+        // Draw deep icy abyss inside ravines first
+        for (let i = 0; i < sorted.length; i++) {
+          const r = sorted[i];
+          if (r.x + r.w < -20 || r.x > viewW + 20) continue;
+
+          const abyss = ctx.createLinearGradient(0, GROUND_Y, 0, WORLD_H);
+          abyss.addColorStop(0, '#0284C7');
+          abyss.addColorStop(0.45, '#0369A1');
+          abyss.addColorStop(1, '#082F49');
+          ctx.fillStyle = abyss;
+          ctx.fillRect(r.x - 1, GROUND_Y + 4, r.w + 2, WORLD_H - GROUND_Y);
+
+          // Crystalline icicle teeth on left & right walls
+          ctx.fillStyle = '#7DD3FC';
+          ctx.beginPath();
+          ctx.moveTo(r.x, GROUND_Y + 4);
+          ctx.lineTo(r.x + 14, GROUND_Y + 34);
+          ctx.lineTo(r.x + 6, GROUND_Y + 56);
+          ctx.lineTo(r.x + 18, GROUND_Y + 96);
+          ctx.lineTo(r.x, GROUND_Y + 120);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#38BDF8';
+          ctx.beginPath();
+          ctx.moveTo(r.x + r.w, GROUND_Y + 4);
+          ctx.lineTo(r.x + r.w - 15, GROUND_Y + 38);
+          ctx.lineTo(r.x + r.w - 7, GROUND_Y + 64);
+          ctx.lineTo(r.x + r.w - 17, GROUND_Y + 104);
+          ctx.lineTo(r.x + r.w, GROUND_Y + 124);
+          ctx.closePath();
+          ctx.fill();
+
+          // Rising frost mist at bottom of ravine
+          const mist = ctx.createLinearGradient(0, WORLD_H - 54, 0, WORLD_H);
+          mist.addColorStop(0, 'rgba(186, 230, 253, 0)');
+          mist.addColorStop(1, 'rgba(224, 242, 254, 0.36)');
+          ctx.fillStyle = mist;
+          ctx.fillRect(r.x, WORLD_H - 54, r.w, 54);
+
+          // Small crimson/cyan warning chevron markers before ravine lip
+          ctx.fillStyle = '#0EA5E9';
+          ctx.fillRect(r.x - 14, GROUND_Y - 12, 4, 14);
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(r.x - 14, GROUND_Y - 12, 4, 5);
+        }
+
+        // Solid snow glacier trail segments
+        for (let i = 0; i < segs.length; i++) {
+          const [sx, ex] = segs[i];
+          const w = ex - sx;
+          if (w <= 0) continue;
+
+          // Deep glacier ice cross-section
+          const iceGrad = ctx.createLinearGradient(0, GROUND_Y + 12, 0, WORLD_H);
+          iceGrad.addColorStop(0, '#BAE6FD');
+          iceGrad.addColorStop(0.28, '#7DD3FC');
+          iceGrad.addColorStop(0.75, '#0EA5E9');
+          iceGrad.addColorStop(1, '#0369A1');
+          ctx.fillStyle = iceGrad;
+          ctx.fillRect(sx, GROUND_Y + 14, w, WORLD_H - GROUND_Y);
+
+          // Snow shadow lip
+          ctx.fillStyle = sky.snowShade;
+          ctx.fillRect(sx, GROUND_Y + 7, w, 12);
+
+          // Crisp sunlit snow crust top surface
+          ctx.fillStyle = sky.snowTint;
+          ctx.fillRect(sx, GROUND_Y, w, 10);
+
+          // Subtle scrolling speed streaks etched in the packed snow
+          ctx.fillStyle = 'rgba(148, 197, 235, 0.45)';
+          const streakStep = 76;
+          const first = Math.floor((sx + distancePx) / streakStep) * streakStep;
+          for (let wx = first; wx < ex + distancePx; wx += streakStep) {
+            const x = wx - distancePx;
+            if (x > sx + 8 && x + 26 < ex - 6) {
+              ctx.fillRect(x, GROUND_Y + 13 + (Math.abs(wx) % 3) * 7, 26, 2.5);
+            }
+          }
+
+          // Rounded snowy cliff caps at ravine edges
+          if (sx > 0) {
+            ctx.fillStyle = sky.snowTint;
+            ctx.beginPath();
+            ctx.arc(sx + 6, GROUND_Y + 6, 6, Math.PI, Math.PI * 1.5);
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawObstacle(o, sky) {
+        if (o.x + o.w < -60 || o.x > viewW + 60) return;
+
+        if (o.type === 'log') {
+          const y = GROUND_Y - o.h;
+          // Ground shadow
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+          ctx.beginPath();
+          ctx.ellipse(o.x + o.w * 0.5, GROUND_Y + 2, o.w * 0.5, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Warm stacked pine log body
+          ctx.fillStyle = '#92400E';
+          ctx.beginPath();
+          ctx.roundRect(o.x, y + 6, o.w, o.h - 6, 8);
+          ctx.fill();
+
+          // Darker bark striations
+          ctx.fillStyle = '#78350F';
+          ctx.fillRect(o.x + 12, y + 14, o.w - 28, 3);
+          ctx.fillRect(o.x + 18, y + 24, o.w - 30, 3);
+
+          // Cut log end ring
+          ctx.fillStyle = '#D97706';
+          ctx.beginPath();
+          ctx.ellipse(o.x + 10, y + o.h * 0.5 + 3, 9, o.h * 0.42, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#78350F';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(o.x + 10, y + o.h * 0.5 + 3, 5, o.h * 0.22, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Fluffy snow cap on top
+          ctx.fillStyle = sky.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(o.x + 4, y + 11);
+          ctx.quadraticCurveTo(o.x + 20, y - 4, o.x + 36, y + 4);
+          ctx.quadraticCurveTo(o.x + 52, y - 3, o.x + o.w - 3, y + 11);
+          ctx.quadraticCurveTo(o.x + o.w * 0.5, y + 16, o.x + 4, y + 11);
+          ctx.fill();
+        } else if (o.type === 'boulder') {
+          const y = GROUND_Y - o.h;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+          ctx.beginPath();
+          ctx.ellipse(o.x + o.w * 0.5, GROUND_Y + 2, o.w * 0.48, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Faceted granite silhouette
+          ctx.fillStyle = '#475569';
+          ctx.beginPath();
+          ctx.moveTo(o.x, GROUND_Y + 2);
+          ctx.lineTo(o.x + o.w * 0.18, y + o.h * 0.28);
+          ctx.lineTo(o.x + o.w * 0.52, y);
+          ctx.lineTo(o.x + o.w * 0.88, y + o.h * 0.32);
+          ctx.lineTo(o.x + o.w, GROUND_Y + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          // Crisp sunlit right facet
+          ctx.fillStyle = '#64748B';
+          ctx.beginPath();
+          ctx.moveTo(o.x + o.w * 0.52, y);
+          ctx.lineTo(o.x + o.w * 0.88, y + o.h * 0.32);
+          ctx.lineTo(o.x + o.w, GROUND_Y + 2);
+          ctx.lineTo(o.x + o.w * 0.58, GROUND_Y + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          // Snowy crown
+          ctx.fillStyle = sky.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(o.x + o.w * 0.18, y + o.h * 0.28);
+          ctx.lineTo(o.x + o.w * 0.52, y);
+          ctx.lineTo(o.x + o.w * 0.82, y + o.h * 0.26);
+          ctx.lineTo(o.x + o.w * 0.62, y + o.h * 0.22);
+          ctx.lineTo(o.x + o.w * 0.44, y + o.h * 0.34);
+          ctx.closePath();
+          ctx.fill();
+        } else if (o.type === 'drift') {
+          ctx.fillStyle = sky.snowShade;
+          ctx.beginPath();
+          ctx.moveTo(o.x, GROUND_Y + 2);
+          ctx.quadraticCurveTo(o.x + o.w * 0.32, GROUND_Y - o.h * 1.18, o.x + o.w * 0.62, GROUND_Y - o.h * 0.62);
+          ctx.quadraticCurveTo(o.x + o.w * 0.85, GROUND_Y - o.h * 0.32, o.x + o.w, GROUND_Y + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = sky.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(o.x + 2, GROUND_Y + 2);
+          ctx.quadraticCurveTo(o.x + o.w * 0.35, GROUND_Y - o.h * 1.12, o.x + o.w * 0.58, GROUND_Y - o.h * 0.68);
+          ctx.quadraticCurveTo(o.x + o.w * 0.28, GROUND_Y - o.h * 0.45, o.x + 12, GROUND_Y + 2);
+          ctx.closePath();
+          ctx.fill();
+        } else if (o.type === 'cow') {
+          // Charming playful Swiss Simmental cow!
+          const cx = o.x;
+          const cy = GROUND_Y;
+          const headBob = Math.sin(o.phase) * 4.5;
+          const tailWag = Math.sin(o.phase * 1.6) * 0.25;
+
+          // Ground shadow
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+          ctx.beginPath();
+          ctx.ellipse(cx + 36, cy + 2, 30, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Four sturdy legs
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(cx + 18, cy - 16, 7, 16);
+          ctx.fillRect(cx + 28, cy - 16, 7, 16);
+          ctx.fillRect(cx + 48, cy - 16, 7, 16);
+          ctx.fillRect(cx + 58, cy - 16, 7, 16);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(cx + 18, cy - 4, 7, 4);
+          ctx.fillRect(cx + 28, cy - 4, 7, 4);
+          ctx.fillRect(cx + 48, cy - 4, 7, 4);
+          ctx.fillRect(cx + 58, cy - 4, 7, 4);
+
+          // Tail
+          ctx.strokeStyle = '#92400E';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + 66, cy - 34);
+          ctx.quadraticCurveTo(cx + 75, cy - 24, cx + 74 + tailWag * 14, cy - 14);
+          ctx.stroke();
+
+          // Round cream-white body
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.roundRect(cx + 14, cy - 42, 54, 29, 13);
+          ctx.fill();
+
+          // Chestnut Swiss spots
+          ctx.fillStyle = '#92400E';
+          ctx.beginPath();
+          ctx.ellipse(cx + 36, cy - 31, 11, 8, -0.25, 0, Math.PI * 2);
+          ctx.ellipse(cx + 56, cy - 35, 8, 6, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Red collar + swaying golden Swiss cowbell!
+          ctx.strokeStyle = '#DC2626';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx + 18, cy - 38);
+          ctx.lineTo(cx + 12, cy - 24);
+          ctx.stroke();
+
+          const bellSwing = Math.sin(o.phase * 1.4 + o.bellRing * 12) * (0.2 + o.bellRing * 0.45);
+          ctx.save();
+          ctx.translate(cx + 12, cy - 23);
+          ctx.rotate(bellSwing);
+          ctx.fillStyle = '#FBBF24';
+          ctx.beginPath();
+          ctx.moveTo(-4, 0);
+          ctx.lineTo(4, 0);
+          ctx.lineTo(5.5, 9);
+          ctx.lineTo(-5.5, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Cute bobbing cow head (facing skier on left)
+          ctx.save();
+          ctx.translate(cx + 15, cy - 34 + headBob);
+          // Horns
+          ctx.fillStyle = '#FEF3C7';
+          ctx.beginPath();
+          ctx.moveTo(-4, -10);
+          ctx.lineTo(-10, -18);
+          ctx.lineTo(-1, -13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(6, -10);
+          ctx.lineTo(12, -18);
+          ctx.lineTo(3, -13);
+          ctx.closePath();
+          ctx.fill();
+          // Face
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.roundRect(-12, -12, 22, 20, 8);
+          ctx.fill();
+          // Brown ear & spot
+          ctx.fillStyle = '#92400E';
+          ctx.beginPath();
+          ctx.ellipse(9, -6, 6, 3.5, 0.35, 0, Math.PI * 2);
+          ctx.ellipse(-6, -6, 4.5, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Pink snout
+          ctx.fillStyle = '#FDA4AF';
+          ctx.beginPath();
+          ctx.roundRect(-14, 1, 14, 9, 4);
+          ctx.fill();
+          // Eye & nostril
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath();
+          ctx.arc(-5, -3, 1.8, 0, Math.PI * 2);
+          ctx.arc(-10, 5, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawCollectible(c) {
+        if (c.taken || c.x < -50 || c.x > viewW + 50) return;
+
+        ctx.save();
+        ctx.translate(c.x, c.y);
+
+        if (c.type === 'chocolate') {
+          // Warm golden shimmer aura
+          const pulse = 1 + Math.sin(timeNow * 6 + c.phase) * 0.1;
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.30)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 21 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(-0.22 + Math.sin(c.phase * 0.8) * 0.08);
+          // Golden foil Swiss chocolate bar
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.roundRect(-16, -10, 32, 20, 4);
+          ctx.fill();
+          ctx.fillStyle = '#FDE047';
+          ctx.fillRect(-15, -9, 30, 6);
+
+          // Swiss crimson wrapper band
+          ctx.fillStyle = '#DC2626';
+          ctx.fillRect(-6, -10, 12, 20);
+          // Tiny white cross on band
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(-1.4, -5, 2.8, 10);
+          ctx.fillRect(-5, -1.4, 10, 2.8);
+
+          // Dark chocolate peak peeking out
+          ctx.fillStyle = '#78350F';
+          ctx.beginPath();
+          ctx.moveTo(11, -10);
+          ctx.lineTo(16, -10);
+          ctx.lineTo(16, 10);
+          ctx.lineTo(11, 10);
+          ctx.closePath();
+          ctx.fill();
+        } else if (c.type === 'edelweiss') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(Math.sin(c.phase * 0.6) * 0.18);
+          // 7 fuzzy white Edelweiss star petals
+          ctx.fillStyle = '#FFFFFF';
+          for (let i = 0; i < 7; i++) {
+            ctx.save();
+            ctx.rotate((Math.PI * 2 * i) / 7);
+            ctx.beginPath();
+            ctx.ellipse(0, -8, 3.6, 7.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          // Sunny golden center florets
+          ctx.fillStyle = '#FBBF24';
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#D97706';
+          ctx.beginPath();
+          ctx.arc(-1.6, -1.2, 1.3, 0, Math.PI * 2);
+          ctx.arc(1.8, -0.8, 1.2, 0, Math.PI * 2);
+          ctx.arc(0, 2, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (c.type === 'watch') {
+          // Rare Swiss Pocket Watch (slow-mo pickup!)
+          const pulse = 1 + Math.sin(timeNow * 7 + c.phase) * 0.12;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 22 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Top crown & ring
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, -17, 4.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#DC2626';
+          ctx.fillRect(-3, -15, 6, 4);
+
+          // Polished gold case
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.arc(-2, -2, 11.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp white dial
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Clock hands
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -6.5);
+          ctx.moveTo(0, 0);
+          ctx.lineTo(5.2, 2.2);
+          ctx.stroke();
+          // Red second hand tick
+          ctx.strokeStyle = '#DC2626';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          const secAng = timeNow * 5;
+          ctx.lineTo(Math.cos(secAng) * 7.5, Math.sin(secAng) * 7.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /* Charming minimalist red Swiss alpine skier */
+      function drawPlayer() {
+        // Dynamic contact shadow on snow (hides cleanly over icy ravines!)
+        if (!isOverRavine(player.x, 8) && !player.falling) {
+          const alt = Math.max(0, GROUND_Y - player.y);
+          const sFactor = clamp(1 - alt / 260, 0.25, 1);
+          ctx.fillStyle = `rgba(15, 23, 42, ${0.22 * sFactor})`;
+          ctx.beginPath();
+          ctx.ellipse(player.x, GROUND_Y + 3, 24 * sFactor, 4.5 * sFactor, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Trailing physics-driven crimson scarf
+        if (player.scarf.length > 1) {
+          ctx.save();
+          ctx.strokeStyle = '#DC2626';
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(player.scarf[0].x, player.scarf[0].y);
+          for (let i = 1; i < player.scarf.length; i++) {
+            ctx.lineTo(player.scarf[i].x, player.scarf[i].y);
+          }
+          ctx.stroke();
+          // Crisp white stripe accent along scarf
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 7]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+
+        // Soft aura when 2x chocolate boost or slow-mo is active
+        if (chocoTimer > 0 && gameState === STATE.PLAYING) {
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(0, -24, 30, 32, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (slowMoTimer > 0 && gameState === STATE.PLAYING) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(0, -24, 30, 32, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Squash-and-stretch + double-jump flip flourish
+        if (player.flipping) {
+          ctx.translate(0, -24);
+          ctx.rotate(player.flipAngle);
+          ctx.translate(0, 24);
+        } else {
+          ctx.rotate(player.lean);
+        }
+        ctx.scale(player.scaleX, player.scaleY);
+
+        // Sleek dark slate carved alpine skis with crimson upturned tips
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-24, -2);
+        ctx.lineTo(18, -2);
+        ctx.quadraticCurveTo(26, -2, 29, -9);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#DC2626';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(19, -2.5);
+        ctx.quadraticCurveTo(26, -2.5, 29, -9);
+        ctx.stroke();
+
+        // Dark alpine boots
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.roundRect(-8, -11, 14, 9, 3);
+        ctx.fill();
+
+        // Bent legs crouched for speed
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-3, -24);
+        ctx.lineTo(5, -16);
+        ctx.lineTo(-1, -8);
+        ctx.stroke();
+
+        // Ski pole angled cleanly backwards
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(5, -24);
+        ctx.lineTo(-24, player.grounded ? -14 : -26);
+        ctx.stroke();
+        // Pole basket
+        ctx.strokeStyle = '#DC2626';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-20, player.grounded ? -18 : -30);
+        ctx.lineTo(-20, player.grounded ? -12 : -24);
+        ctx.stroke();
+
+        // Iconic Swiss crimson red ski jacket
+        ctx.fillStyle = '#DC2626';
+        ctx.beginPath();
+        ctx.roundRect(-10, -39, 20, 20, 7);
+        ctx.fill();
+
+        // Crisp white Swiss cross badge on jacket
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(0.2, -33.2, 2.6, 8.4);
+        ctx.fillRect(-2.7, -30.3, 8.4, 2.6);
+
+        // Head
+        ctx.fillStyle = '#FDE6C4';
+        ctx.beginPath();
+        ctx.arc(3, -44, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sleek reflective ski goggles
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.roundRect(4, -47.5, 8.2, 5.2, 2.2);
+        ctx.fill();
+        ctx.fillStyle = '#38BDF8';
+        ctx.beginPath();
+        ctx.roundRect(5.2, -46.5, 5.6, 3.2, 1.3);
+        ctx.fill();
+
+        // Cozy Swiss knitted crimson beanie & bouncy white pom-pom
+        ctx.fillStyle = '#B91C1C';
+        ctx.beginPath();
+        ctx.arc(2, -46.5, 8.8, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(-6.8, -48.2, 17.6, 3.2);
+        ctx.beginPath();
+        ctx.arc(-5, -54, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawParticlesAndPopups() {
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const a = clamp(p.life / p.maxLife, 0, 1);
+          ctx.globalAlpha = a;
+          if (p.shape === 'ring') {
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 3 * a + 1;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, p.r * 1.45, p.r * 0.42, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (p.shape === 'diamond') {
+            ctx.fillStyle = p.color;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(Math.PI / 4);
+            const sz = p.r * (0.6 + a * 0.5);
+            ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * (0.4 + a * 0.6), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating crisp score popups
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i < popups.length; i++) {
+          const pop = popups[i];
+          const a = clamp(pop.life / (pop.maxLife * 0.55), 0, 1);
+          ctx.globalAlpha = a;
+          ctx.font = '800 17px ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawSnowfall() {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (let i = 0; i < snowFlakes.length; i++) {
+          const s = snowFlakes[i];
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function render() {
+        ctx.save();
+        ctx.scale(dpr * scale, dpr * scale);
+
+        // Decaying impact camera shake
+        if (shakeMag > 0.2) {
+          ctx.translate(
+            (Math.random() - 0.5) * shakeMag,
+            (Math.random() - 0.5) * shakeMag
+          );
+        }
+
+        // Smooth daylight → golden sunset → alpenglow cycle every ~680m
+        const cycleT = gameState === STATE.TITLE
+          ? 0.04 + 0.48 * (0.5 - 0.5 * Math.cos(timeNow * 0.14))
+          : (distanceM / 680) % 1;
+        const sky = sampleSky(cycleT);
+
+        // Keep HUD contrast synced cleanly with sky luminance
+        const wantLight = sky.lightHud > 0.52;
+        if (wantLight !== hudIsLight) {
+          hudIsLight = wantLight;
+          elStart.classList.toggle('hud-light', hudIsLight);
+          elScoreCluster.classList.toggle('hud-light', hudIsLight);
+          elBarGold.classList.toggle('hud-light', hudIsLight);
+          elBarIce.classList.toggle('hud-light', hudIsLight);
+        }
+
+        drawSkyAndSun(sky);
+        drawMatterhornRange(sky);
+        drawMidPeaks(sky);
+        drawFoothillsAndForest(sky);
+        drawTrail(sky);
+
+        // Collectibles, obstacles, player, particles, flurries
+        for (let i = 0; i < collectibles.length; i++) {
+          drawCollectible(collectibles[i]);
+        }
+        for (let i = 0; i < obstacles.length; i++) {
+          drawObstacle(obstacles[i], sky);
+        }
+        drawPlayer();
+        drawParticlesAndPopups();
+        drawSnowfall();
+
+        ctx.restore();
+      }
+
+      /* =========================================================================
+         10. MAIN 60FPS LOOP
+         ========================================================================= */
+      let lastTimestamp = performance.now();
+
+      function frame(now) {
+        const rawDt = Math.min(Math.max((now - lastTimestamp) / 1000, 0), 0.05);
+        lastTimestamp = now;
+        updateSimulation(rawDt);
+        render();
+        requestAnimationFrame(frame);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+      initAmbient();
+      resetWorld(true);
+      syncUI();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
